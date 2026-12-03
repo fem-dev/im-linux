@@ -1,4 +1,4 @@
-```python
+python
 import os
 import pty
 import json
@@ -312,4 +312,3 @@ async def shell(websocket: WebSocket, terminal_id: str):
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=6767)
-```
