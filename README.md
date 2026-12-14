@@ -1,29 +1,37 @@
 # im-linux
 
-## One-command XFCE + Tailscale + RDP setup
+## One-command RDP
 
-Open this repository in GitHub Codespaces, then run this single command in the terminal:
+After opening this repository in GitHub Codespaces, run the bootstrap command once:
 
 ```bash
-bash .devcontainer/setup-rdp.sh
+git pull --ff-only origin main && bash .devcontainer/register-rdp-command.sh && rdp
 ```
 
-The script automatically:
-- Installs XFCE, XRDP, Tailscale (if missing), and the required tools.
-- Starts Tailscale and asks you to authorize the Codespace on the first run.
-- Creates a fresh password for the `codespace` Linux account.
-- Starts the XFCE remote desktop on XRDP.
-- Creates `im-linux.rdp` and prints a clickable download URL for it.
+This updates the repository, registers the `rdp` command in your Codespace user PATH, and immediately runs the complete setup. In later terminals, simply run:
 
-Click the printed download URL, download the `.rdp` file, then open it in Windows Remote Desktop. Enter the password printed in the terminal. Your Windows computer must be signed in to the same Tailscale network.
+```bash
+rdp
+```
 
-## Important first-time requirement
+Every `rdp` run:
+- Fetches and fast-forward-updates the repository from `origin/main` (it stops safely if local changes prevent a clean fast-forward).
+- Installs the desktop, XRDP, Tailscale, and required tools if needed.
+- Starts the Tailscale daemon without relying on systemd, then asks for account authorization on first use.
+- Generates and displays a fresh password for the `codespace` account.
+- Starts XFCE/XRDP and creates `im-linux.rdp`.
+- Starts a temporary Codespaces download endpoint and prints its clickable URL.
 
-Tailscale needs the Linux TUN device. This repository's Dev Container configuration requests `/dev/net/tun`. If the current Codespace was created before that setting was added, run **Codespaces: Rebuild Container** once. After that, the setup command above handles installation and startup without manual package installation.
+Open the printed download URL, then open the downloaded `.rdp` file in Windows Remote Desktop. Sign in to the same Tailscale account on Windows.
 
-## Security
+## First-time Dev Container requirement
 
-- RDP (TCP 3389) is not publicly forwarded; it is reachable through your private Tailscale network only.
-- The temporary download server serves only the generated `.rdp` file on Codespaces port 8000. Keep that port private.
-- The generated password is printed in the terminal only. It is not stored in the `.rdp` file or committed to GitHub.
-- The Codespace must remain running while you use the desktop.
+The Dev Container requests `/dev/net/tun` and registers `rdp` at startup. If this Codespace predates these settings, run **Codespaces: Rebuild Container** once. The bootstrap command above can then be run. Tailscale still requires you to authorize the Codespace in your tailnet the first time.
+
+## Security and runtime notes
+
+- RDP (TCP 3389) is not publicly forwarded; use it only over your private Tailscale network.
+- The temporary download server exposes only the generated `.rdp` file on Codespaces port 8000. Keep that port private.
+- The generated password is printed in the terminal only and is not saved in the RDP file or committed.
+- The Codespace must remain running while connected.
+- Repository updates use `git pull --ff-only`; uncommitted changes are not overwritten. If the update is blocked, commit or stash local changes and run `rdp` again.
