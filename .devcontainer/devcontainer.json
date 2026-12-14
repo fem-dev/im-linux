@@ -1,25 +1,12 @@
 {
-  "name": "im-linux — XFCE + Tailscale RDP",
+  "name": "im-linux — Browser XFCE Desktop",
   "build": {
     "dockerfile": "Dockerfile"
   },
-  "runArgs": [
-    "--device=/dev/net/tun"
-  ],
-  "features": {
-    "ghcr.io/tailscale/codespace/tailscale": {
-      "version": "latest"
-    }
-  },
-  "postStartCommand": "bash .devcontainer/register-rdp-command.sh",
-  "forwardPorts": [],
+  "forwardPorts": [8080],
   "portsAttributes": {
-    "3389": {
-      "label": "RDP over Tailscale only",
-      "onAutoForward": "ignore"
-    },
-    "8000": {
-      "label": "Temporary RDP file download",
+    "8080": {
+      "label": "Private Browser Desktop",
       "onAutoForward": "notify"
     }
   },
