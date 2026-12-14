@@ -13,17 +13,17 @@ chmod +x rdp
 ./rdp
 ```
 
-The first run installs the required packages, starts XFCE and the browser gateway, and prints the URL and login credentials.
+The first run checks GitHub for updates automatically, safely stashes local edits if an update is needed, installs the required packages, starts XFCE and the browser gateway, launches a temporary Cloudflare Quick Tunnel, and prints the public URL and login credentials.
 
 - Open the printed URL in your browser.
 - Username: `desktop`
 - Password: printed by the script (also saved privately in `~/.browser-desktop/password` for later runs).
-- In the Codespaces **Ports** tab, keep port **8080 Private**.
+- The public URL uses a temporary `trycloudflare.com` hostname; no Cloudflare account or custom domain is needed. The URL changes when the tunnel is recreated.
 
-Keep the Codespace running while using the desktop. Anyone who can access the forwarded port and its credentials can control this desktop, so do not share the URL or password.
+Keep the Codespace running while using the desktop. Anyone who has the public URL can reach the login prompt; only share the URL with people you trust, and do not share the password.
 
 ### Notes
 
-- The desktop is served through the Codespaces forwarded HTTPS URL.
+- The desktop is served through a temporary Cloudflare Quick Tunnel.
 - The VNC service listens only on localhost; the browser gateway is protected by HTTP Basic Authentication.
 - Run `./rdp` again to restart the desktop services.
