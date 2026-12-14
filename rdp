@@ -125,7 +125,7 @@ nohup cloudflared tunnel --no-autoupdate --loglevel info --url http://127.0.0.1:
 echo $! > "$STATE/cloudflared.pid"
 TUNNEL_URL=""
 for _ in $(seq 1 60); do
-  TUNNEL_URL="$(grep -Eo 'https://[[:alnum:]-]+\\.trycloudflare\\.com' "$STATE/cloudflared.log" | head -n 1 || true)"
+  TUNNEL_URL="$(grep -Eo 'https://[[:alnum:]-]+[.]trycloudflare[.]com' "$STATE/cloudflared.log" | head -n 1 || true)"
   [[ -n "$TUNNEL_URL" ]] && break
   if ! kill -0 "$(cat "$STATE/cloudflared.pid")" 2>/dev/null; then
     break
