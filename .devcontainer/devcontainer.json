@@ -11,12 +11,16 @@
       "version": "latest"
     }
   },
-  "postStartCommand": "bash .devcontainer/start-xrdp.sh",
+  "postStartCommand": "bash .devcontainer/register-rdp-command.sh",
   "forwardPorts": [],
   "portsAttributes": {
     "3389": {
       "label": "RDP over Tailscale only",
       "onAutoForward": "ignore"
+    },
+    "8000": {
+      "label": "Temporary RDP file download",
+      "onAutoForward": "notify"
     }
   },
   "remoteUser": "codespace",
