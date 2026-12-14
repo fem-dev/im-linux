@@ -8,6 +8,8 @@ This repository starts an XFCE desktop that you can use directly in a browser th
 
 In the Codespace terminal, from the repository root:
 
+> This command runs in the remote Ubuntu/Linux Codespace using **bash**. It does not launch Windows PowerShell on your own PC. The desktop itself is Linux XFCE; Windows PowerShell is a separate local application and is not part of this browser desktop.
+
 ```bash
 chmod +x rdp
 ./rdp
