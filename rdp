@@ -13,7 +13,7 @@ export DEBIAN_FRONTEND=noninteractive
 echo "▶ Installing browser desktop components..."
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
-  xfce4 dbus-x11 xvfb x11vnc novnc websockify nginx apache2-utils openssl
+  xfce4 dbus-x11 xvfb x11-utils x11vnc novnc websockify nginx apache2-utils openssl
 
 STATE="$HOME/.browser-desktop"
 mkdir -p "$STATE"
