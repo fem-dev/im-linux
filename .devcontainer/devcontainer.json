@@ -1,0 +1,30 @@
+{
+  "name": "im-linux — XFCE + Tailscale RDP",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "runArgs": [
+    "--device=/dev/net/tun"
+  ],
+  "features": {
+    "ghcr.io/tailscale/codespace/tailscale": {
+      "version": "latest"
+    }
+  },
+  "postStartCommand": "bash .devcontainer/start-xrdp.sh",
+  "forwardPorts": [],
+  "portsAttributes": {
+    "3389": {
+      "label": "RDP over Tailscale only",
+      "onAutoForward": "ignore"
+    }
+  },
+  "remoteUser": "codespace",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}
