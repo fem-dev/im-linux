@@ -45,9 +45,11 @@ fi
 if ! sudo pgrep -x tailscaled >/dev/null 2>&1; then
   sudo nohup tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock > /tmp/tailscaled.log 2>&1 </dev/null &
 fi
+TS_SOCKET="/var/run/tailscale/tailscaled.sock"
 DAEMON_READY=0
 for _ in $(seq 1 30); do
-  if sudo tailscale --socket=/var/run/tailscale/tailscaled.sock status >/dev/null 2>&1; then
+  STATUS_OUTPUT="$(sudo tailscale --socket="$TS_SOCKET" status 2>&1 || true)"
+  if [[ -S "$TS_SOCKET" ]] && [[ "$STATUS_OUTPUT" != *"failed to connect"* ]] && [[ "$STATUS_OUTPUT" != *"connection refused"* ]]; then
     DAEMON_READY=1
     break
   fi
@@ -56,13 +58,20 @@ done
 [[ "$DAEMON_READY" -eq 1 ]] || {
   echo "tailscaled did not start. Last log lines:" >&2
   sudo tail -n 40 /tmp/tailscaled.log 2>/dev/null || true
-  fail "Tailscale daemon is not running. Check TUN access and container permissions."
+  fail "Tailscale daemon is not responding. Check TUN access and container permissions."
 }
 
 say "Connecting this Codespace to your tailnet"
-if ! sudo tailscale --socket=/var/run/tailscale/tailscaled.sock ip -4 2>/dev/null | grep -Eq '^[0-9]+\.'; then
-  printf "${YELLOW}A Tailscale sign-in URL will appear. Open it and authorize this Codespace.${RESET}\n"
-  sudo tailscale --socket=/var/run/tailscale/tailscaled.sock up --accept-routes
+TS_IP="$(sudo tailscale --socket="$TS_SOCKET" ip -4 2>/dev/null | head -n1 | xargs || true)"
+if [[ ! "$TS_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  AUTHKEY="$(printenv TS_AUTHKEY || true)"
+  if [[ -n "$AUTHKEY" ]]; then
+    printf "${GREEN}Using TS_AUTHKEY for automatic sign-in.${RESET}\n"
+    sudo tailscale --socket="$TS_SOCKET" up --authkey="$AUTHKEY" --accept-routes
+  else
+    printf "${YELLOW}No TS_AUTHKEY secret found. A sign-in URL will appear.${RESET}\n"
+    sudo tailscale --socket="$TS_SOCKET" up --accept-routes
+  fi
 fi
 TS_IP="$(sudo tailscale --socket=/var/run/tailscale/tailscaled.sock ip -4 2>/dev/null | head -n1 | tr -d '[:space:]')"
 [[ "$TS_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "No Tailscale IPv4 address was assigned. Check 'sudo tailscale status'."
