@@ -18,7 +18,7 @@ printf "${RESET}\n"
 
 need_sudo
 command -v apt-get >/dev/null 2>&1 || fail "This installer expects an Ubuntu/Debian Codespace."
-[[ -c /dev/net/tun ]] || fail "/dev/net/tun is unavailable. Tailscale needs TUN access; this Codespace must be created/rebuilt with the repository's .devcontainer/devcontainer.json settings."
+[[ -c /dev/net/tun ]] || fail "/dev/net/tun is unavailable. Tailscale needs TUN access; rebuild this Codespace with the repository's Dev Container settings."
 
 say "Installing desktop, XRDP, and required tools"
 sudo apt-get update
@@ -35,19 +35,36 @@ if ! command -v tailscale >/dev/null 2>&1; then
 fi
 command -v tailscale >/dev/null 2>&1 || fail "Tailscale installation did not complete."
 
-say "Starting Tailscale"
-if ! tailscale status >/dev/null 2>&1; then
+say "Starting Tailscale daemon"
+# Codespaces containers often have no systemd. Start tailscaled directly
+# when the package's service wrapper cannot bring it up.
+sudo install -d -m 0755 /var/run/tailscale /var/lib/tailscale
+if ! sudo pgrep -x tailscaled >/dev/null 2>&1; then
   sudo service tailscaled start >/dev/null 2>&1 || true
 fi
-for _ in $(seq 1 15); do
-  tailscale status >/dev/null 2>&1 && break
+if ! sudo pgrep -x tailscaled >/dev/null 2>&1; then
+  sudo nohup tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/var/run/tailscale/tailscaled.sock > /tmp/tailscaled.log 2>&1 </dev/null &
+fi
+DAEMON_READY=0
+for _ in $(seq 1 30); do
+  if sudo tailscale --socket=/var/run/tailscale/tailscaled.sock status >/dev/null 2>&1; then
+    DAEMON_READY=1
+    break
+  fi
   sleep 1
 done
-if ! tailscale ip -4 2>/dev/null | grep -Eq '^[0-9]+\.'; then
-  printf "${YELLOW}Authorize this Codespace in your Tailscale account using the sign-in link below.${RESET}\n"
-  sudo tailscale up --accept-routes
+[[ "$DAEMON_READY" -eq 1 ]] || {
+  echo "tailscaled did not start. Last log lines:" >&2
+  sudo tail -n 40 /tmp/tailscaled.log 2>/dev/null || true
+  fail "Tailscale daemon is not running. Check TUN access and container permissions."
+}
+
+say "Connecting this Codespace to your tailnet"
+if ! sudo tailscale --socket=/var/run/tailscale/tailscaled.sock ip -4 2>/dev/null | grep -Eq '^[0-9]+\.'; then
+  printf "${YELLOW}A Tailscale sign-in URL will appear. Open it and authorize this Codespace.${RESET}\n"
+  sudo tailscale --socket=/var/run/tailscale/tailscaled.sock up --accept-routes
 fi
-TS_IP="$(tailscale ip -4 2>/dev/null | head -n1 | tr -d '[:space:]')"
+TS_IP="$(sudo tailscale --socket=/var/run/tailscale/tailscaled.sock ip -4 2>/dev/null | head -n1 | tr -d '[:space:]')"
 [[ "$TS_IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "No Tailscale IPv4 address was assigned. Check 'sudo tailscale status'."
 
 say "Creating a new RDP password"
@@ -72,7 +89,6 @@ session bpp:i:32
 compression:i:1
 RDP
 
-# Serve only the RDP file on a private Codespaces-forwarded port.
 DOWNLOAD_DIR="$(mktemp -d)"
 cp "$RDP_FILE" "$DOWNLOAD_DIR/im-linux.rdp"
 if command -v fuser >/dev/null 2>&1; then fuser -k 8000/tcp >/dev/null 2>&1 || true; fi
@@ -90,10 +106,8 @@ printf "${GREEN}╚════════════════════�
 if [[ -n "${CODESPACE_NAME:-}" ]]; then
   DOWNLOAD_URL="https://${CODESPACE_NAME}-8000.app.github.dev/im-linux.rdp"
   printf "\n${GREEN}CLICK TO DOWNLOAD THE RDP FILE:${RESET}\n${CYAN}%s${RESET}\n" "$DOWNLOAD_URL"
-  printf "If the link asks for port access, keep port 8000 private and open it while signed in to GitHub.\n"
 else
   printf "\nRDP file created at: %s\n" "$RDP_FILE"
-  printf "Download it from the Codespace Explorer.\n"
 fi
 printf "\nOpen the downloaded .rdp file on Windows; enter the password shown above.\n"
 printf "${YELLOW}Keep this Codespace running and connect Windows to the same Tailscale network. Never make port 3389 public.${RESET}\n\n"
