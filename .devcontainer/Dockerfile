@@ -10,7 +10,7 @@ RUN apt-get update \
        xorgxrdp \
        dbus-x11 \
        x11-xserver-utils \
-    && adduser xrdp ssl-cert || true \
+    && (adduser xrdp ssl-cert || true) \
     && printf '#!/bin/sh\nexec startxfce4\n' > /etc/xrdp/startwm.sh \
     && chmod 0755 /etc/xrdp/startwm.sh \
     && apt-get clean \
