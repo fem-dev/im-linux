@@ -126,6 +126,27 @@ sudo ln -sfn /etc/nginx/sites-available/browser-desktop /etc/nginx/sites-enabled
 sudo nginx -t
 sudo service nginx restart
 
+# Verify that the gateway is actually serving noVNC before creating a tunnel.
+# HTTP 401 is expected here because Basic Auth is enabled.
+echo "▶ Checking browser gateway on port 8080..."
+HTTP_CODE=""
+for _ in $(seq 1 20); do
+  HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/vnc.html || true)"
+  [[ "$HTTP_CODE" == "401" || "$HTTP_CODE" == "200" ]] && break
+  sleep 1
+done
+if [[ "$HTTP_CODE" != "401" && "$HTTP_CODE" != "200" ]]; then
+  echo "ERROR: Browser gateway is not responding correctly (HTTP: ${HTTP_CODE:-no response})." >&2
+  echo "---- nginx status ----"
+  sudo service nginx status --no-pager || true
+  echo "---- nginx error log ----"
+  sudo tail -n 60 /var/log/nginx/error.log || true
+  echo "---- noVNC process log ----"
+  tail -n 60 "$STATE/novnc.log" || true
+  exit 1
+fi
+echo "✓ Browser gateway is responding (HTTP $HTTP_CODE)."
+
 echo "▶ Starting Cloudflare Quick Tunnel..."
 # Remove a stale log so URL detection cannot read an old hostname.
 : > "$STATE/cloudflared.log"
@@ -150,7 +171,8 @@ else
   echo "Cloudflared process/log diagnostics:"
   tail -n 40 "$STATE/cloudflared.log" || true
   echo "Check: cat $STATE/cloudflared.log"
-  echo "Local Codespaces URL: https://${CODESPACE_NAME}-8080.app.github.dev/vnc.html?autoconnect=true&resize=remote&path=websockify"
+  echo "The local gateway passed its health check, but the public tunnel did not start."
+  echo "Do not use the old app.github.dev URL unless Codespaces explicitly shows port 8080 as forwarded."
 fi
 echo "Username: desktop"
 echo "Password: $PASSWORD"
