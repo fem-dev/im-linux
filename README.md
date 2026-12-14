@@ -17,7 +17,7 @@ rdp
 Every `rdp` run:
 - Fetches and fast-forward-updates the repository from `origin/main` (it stops safely if local changes prevent a clean fast-forward).
 - Installs the desktop, XRDP, Tailscale, and required tools if needed.
-- Starts the Tailscale daemon without relying on systemd, then asks for account authorization on first use.
+- Starts the Tailscale daemon without relying on systemd. If the `TS_AUTHKEY` Codespaces secret is configured, it signs in automatically; otherwise it prints the normal Tailscale sign-in link.
 - Generates and displays a fresh password for the `codespace` account.
 - Starts XFCE/XRDP and creates `im-linux.rdp`.
 - Starts a temporary Codespaces download endpoint and prints its clickable URL.
@@ -26,7 +26,7 @@ Open the printed download URL, then open the downloaded `.rdp` file in Windows R
 
 ## First-time Dev Container requirement
 
-The Dev Container requests `/dev/net/tun` and registers `rdp` at startup. If this Codespace predates these settings, run **Codespaces: Rebuild Container** once. The bootstrap command above can then be run. Tailscale still requires you to authorize the Codespace in your tailnet the first time.
+The Dev Container requests `/dev/net/tun` and registers `rdp` at startup. If this Codespace predates these settings, run **Codespaces: Rebuild Container** once. The bootstrap command above can then be run. For automatic Tailscale sign-in, create an Auth Key in the [Tailscale admin console](https://login.tailscale.com/admin/settings/keys), then add it as a Codespaces secret named `TS_AUTHKEY` under the repository's Settings → Secrets and variables → Codespaces. Do not commit the key or paste it into chat. Without that secret, the script falls back to the interactive sign-in link.
 
 ## Security and runtime notes
 
