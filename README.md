@@ -5,7 +5,7 @@
 After opening this repository in GitHub Codespaces, run the bootstrap command once:
 
 ```bash
-git pull --ff-only origin main && bash .devcontainer/register-rdp-command.sh && rdp
+git pull --ff-only origin main && bash .devcontainer/register-rdp-command.sh && export PATH="$HOME/.local/bin:$PATH" && rdp
 ```
 
 This updates the repository, registers the `rdp` command in your Codespace user PATH, and immediately runs the complete setup. In later terminals, simply run:
