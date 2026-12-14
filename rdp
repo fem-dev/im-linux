@@ -13,11 +13,20 @@ export DEBIAN_FRONTEND=noninteractive
 echo "▶ Installing browser desktop components..."
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
-  xfce4 dbus-x11 xvfb x11-utils x11vnc novnc websockify nginx apache2-utils openssl
+  xfce4 dbus-x11 xvfb x11-utils x11vnc novnc websockify nginx apache2-utils openssl curl
 
 STATE="$HOME/.browser-desktop"
 mkdir -p "$STATE"
 chmod 700 "$STATE"
+
+# Install the official cloudflared binary for this machine's architecture.
+case "$(dpkg --print-architecture)" in
+  amd64) CF_ARCH=amd64 ;;
+  arm64) CF_ARCH=arm64 ;;
+  *) echo "Unsupported CPU architecture for Cloudflare Tunnel." >&2; exit 1 ;;
+esac
+sudo curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH" -o /usr/local/bin/cloudflared
+sudo chmod 755 /usr/local/bin/cloudflared
 
 if [[ ! -s "$STATE/password" ]]; then
   openssl rand -hex 12 > "$STATE/password"
@@ -29,7 +38,7 @@ x11vnc -storepasswd "$VNC_PASSWORD" "$STATE/vnc.pass" >/dev/null
 chmod 600 "$STATE/vnc.pass"
 
 # Stop only processes started by this script, using their recorded PIDs.
-for name in xvfb xfce vnc novnc; do
+for name in xvfb xfce vnc novnc cloudflared; do
   pidfile="$STATE/$name.pid"
   if [[ -s "$pidfile" ]]; then
     oldpid="$(cat "$pidfile")"
@@ -88,11 +97,27 @@ sudo ln -sfn /etc/nginx/sites-available/browser-desktop /etc/nginx/sites-enabled
 sudo nginx -t
 sudo service nginx restart
 
+echo "▶ Starting Cloudflare Quick Tunnel..."
+nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >"$STATE/cloudflared.log" 2>&1 </dev/null &
+echo $! > "$STATE/cloudflared.pid"
+TUNNEL_URL=""
+for _ in $(seq 1 30); do
+  TUNNEL_URL="$(grep -Eo 'https://[-a-z0-9]+\\.trycloudflare\\.com' "$STATE/cloudflared.log" | head -n 1 || true)"
+  [[ -n "$TUNNEL_URL" ]] && break
+  sleep 1
+done
+
 echo
-echo "✓ Browser desktop is ready."
-echo "URL:      https://${CODESPACE_NAME}-8080.app.github.dev/vnc.html?autoconnect=true&resize=remote&path=websockify"
+if [[ -n "$TUNNEL_URL" ]]; then
+  echo "✓ Browser desktop is available through Cloudflare."
+  echo "URL:      $TUNNEL_URL/vnc.html?autoconnect=true&resize=remote&path=websockify"
+else
+  echo "Cloudflare tunnel did not provide a URL yet."
+  echo "Check: cat $STATE/cloudflared.log"
+  echo "Local Codespaces URL: https://${CODESPACE_NAME}-8080.app.github.dev/vnc.html?autoconnect=true&resize=remote&path=websockify"
+fi
 echo "Username: desktop"
 echo "Password: $PASSWORD"
 echo
-echo "In the Codespaces Ports tab, set port 8080 visibility to Private."
-echo "Keep this Codespace running while using the desktop."
+echo "The HTTP login remains enabled. Anyone with the public link will still need the password."
+echo "Keep this Codespace and the tunnel process running while using the desktop."
