@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Browser-based XFCE desktop for GitHub Codespaces (no RDP/Tailscale).
+if [[ -z "${CODESPACE_NAME:-}" ]]; then
+  echo "Run this script inside GitHub Codespaces." >&2
+  exit 1
+fi
+command -v sudo >/dev/null 2>&1 || { echo "sudo is required." >&2; exit 1; }
+command -v apt-get >/dev/null 2>&1 || { echo "Ubuntu/Debian is required." >&2; exit 1; }
+
+export DEBIAN_FRONTEND=noninteractive
+echo "▶ Installing browser desktop components..."
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  xfce4 dbus-x11 xvfb x11vnc novnc websockify nginx apache2-utils openssl
+
+STATE="$HOME/.browser-desktop"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+
+if [[ ! -s "$STATE/password" ]]; then
+  openssl rand -hex 12 > "$STATE/password"
+  chmod 600 "$STATE/password"
+fi
+PASSWORD="$(cat "$STATE/password")"
+VNC_PASSWORD="$(openssl rand -hex 8)"
+x11vnc -storepasswd "$VNC_PASSWORD" "$STATE/vnc.pass" >/dev/null
+chmod 600 "$STATE/vnc.pass"
+
+# Stop only processes started by this script, using their recorded PIDs.
+for name in xvfb xfce vnc novnc; do
+  pidfile="$STATE/$name.pid"
+  if [[ -s "$pidfile" ]]; then
+    oldpid="$(cat "$pidfile")"
+    if [[ "$oldpid" =~ ^[0-9]+$ ]] && kill -0 "$oldpid" 2>/dev/null; then
+      kill "$oldpid" 2>/dev/null || true
+    fi
+    rm -f "$pidfile"
+  fi
+done
+
+echo "▶ Starting virtual display and XFCE..."
+nohup Xvfb :1 -screen 0 1440x900x24 -ac >"$STATE/xvfb.log" 2>&1 </dev/null &
+echo $! > "$STATE/xvfb.pid"
+export DISPLAY=:1
+for _ in $(seq 1 20); do
+  xdpyinfo -display :1 >/dev/null 2>&1 && break
+  sleep 1
+done
+xdpyinfo -display :1 >/dev/null 2>&1 || { echo "Virtual display failed to start." >&2; exit 1; }
+
+nohup dbus-run-session -- startxfce4 >"$STATE/xfce.log" 2>&1 </dev/null &
+echo $! > "$STATE/xfce.pid"
+
+echo "▶ Starting protected browser gateway..."
+nohup x11vnc -display :1 -forever -shared -localhost -rfbauth "$STATE/vnc.pass" -rfbport 5900 >"$STATE/vnc.log" 2>&1 </dev/null &
+echo $! > "$STATE/vnc.pid"
+nohup websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 >"$STATE/novnc.log" 2>&1 </dev/null &
+echo $! > "$STATE/novnc.pid"
+
+printf '%s\n' "$PASSWORD" | htpasswd -ci "$STATE/htpasswd" desktop >/dev/null
+chmod 600 "$STATE/htpasswd"
+
+sudo tee /etc/nginx/sites-available/browser-desktop >/dev/null <<NGINX
+server {
+    listen 8080;
+    server_name _;
+    location /websockify {
+        auth_basic "Browser Desktop";
+        auth_basic_user_file $STATE/htpasswd;
+        proxy_pass http://127.0.0.1:6080/websockify;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+    }
+    location / {
+        auth_basic "Browser Desktop";
+        auth_basic_user_file $STATE/htpasswd;
+        proxy_pass http://127.0.0.1:6080;
+        proxy_set_header Host \$host;
+    }
+}
+NGINX
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo ln -sfn /etc/nginx/sites-available/browser-desktop /etc/nginx/sites-enabled/browser-desktop
+sudo nginx -t
+sudo service nginx restart
+
+echo
+echo "✓ Browser desktop is ready."
+echo "URL:      https://${CODESPACE_NAME}-8080.app.github.dev/vnc.html?autoconnect=true&resize=remote&path=websockify"
+echo "Username: desktop"
+echo "Password: $PASSWORD"
+echo
+echo "In the Codespaces Ports tab, set port 8080 visibility to Private."
+echo "Keep this Codespace running while using the desktop."
