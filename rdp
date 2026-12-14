@@ -46,8 +46,16 @@ case "$(dpkg --print-architecture)" in
   arm64) CF_ARCH=arm64 ;;
   *) echo "Unsupported CPU architecture for Cloudflare Tunnel." >&2; exit 1 ;;
 esac
-sudo curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH" -o /usr/local/bin/cloudflared
-sudo chmod 755 /usr/local/bin/cloudflared
+CF_TMP="$(mktemp /tmp/cloudflared.XXXXXX)"
+trap 'rm -f "$CF_TMP"' EXIT
+curl -fL --retry 3 --retry-delay 2 \
+  "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH" \
+  -o "$CF_TMP"
+test -s "$CF_TMP" || { echo "Cloudflared download is empty." >&2; exit 1; }
+sudo install -m 755 "$CF_TMP" /usr/local/bin/cloudflared
+rm -f "$CF_TMP"
+trap - EXIT
+cloudflared --version
 
 if [[ ! -s "$STATE/password" ]]; then
   openssl rand -hex 12 > "$STATE/password"
