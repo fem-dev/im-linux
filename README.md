@@ -1,45 +1,37 @@
 # im-linux
 
-## XFCE desktop over Tailscale (GitHub Codespaces)
+## One-command XFCE desktop setup for GitHub Codespaces
 
-This repository configures a lightweight XFCE desktop with XRDP inside GitHub Codespaces. RDP is intended to be reached over your private Tailscale network, not through a public forwarded port.
+This repository configures XFCE + XRDP and Tailscale so the Windows Remote Desktop app can reach the Codespace over your private tailnet.
 
-### First launch
+### First-time setup
 
-1. Open this repository in GitHub Codespaces and create/rebuild the Codespace so the dev-container configuration and Dockerfile are applied.
-2. In the Codespace terminal, join your Tailscale network:
-
-   ```bash
-   sudo tailscale up
-   ```
-
-   Open the sign-in URL printed by the command and authorize the Codespace in your Tailscale account. The official Codespaces feature starts the Tailscale daemon; the first login is interactive unless you separately configure a Codespaces secret for an auth key.
-
-3. Set a Linux password for the `codespace` user. Do this inside the Codespace terminal; do not share the password:
+1. Open this repository in GitHub Codespaces.
+2. Run **Codespaces: Rebuild Container** once so Docker installs XFCE/XRDP and the Tailscale devcontainer feature is activated.
+3. In the Codespace terminal, run this single command:
 
    ```bash
-   sudo passwd codespace
+   bash .devcontainer/setup-rdp.sh
    ```
 
-4. Find the Codespace's Tailscale IPv4 address:
+4. If this is the first Tailscale login, the script prints a sign-in URL. Open it and authorize this Codespace in your tailnet.
+5. The script generates a fresh Linux password, applies it to the `codespace` account, starts XRDP, and creates `im-linux.rdp` in the repository root. It prints the Tailscale IP, username, and generated password in a formatted terminal panel.
+6. In the Codespace Explorer, right-click `im-linux.rdp` and choose **Download**. On Windows, double-click the downloaded file and enter the password printed in the Codespace terminal.
 
-   ```bash
-   tailscale ip -4
-   ```
+### Each later run
 
-5. On your Windows computer, open Remote Desktop Connection (`mstsc`) and connect to that Tailscale IP on port `3389`. Sign in as `codespace` using the Linux password you set in step 3.
-
-### Useful checks
+Run the same command again:
 
 ```bash
-tailscale status
-sudo service xrdp status
+bash .devcontainer/setup-rdp.sh
 ```
 
-The Codespace must be running for the desktop to be reachable. When it stops, the RDP session disconnects. Port 3389 is configured not to be auto-forwarded by Codespaces; use the Tailscale address instead.
+It generates a new password each time, so use the newest password shown in the terminal.
 
-### Security notes
+### Security and notes
 
-- Never publish or forward RDP (TCP 3389) to the public internet.
-- Keep your Tailscale account protected and authorize only devices you control.
-- Do not put a Tailscale auth key or your Linux password in the repository.
+- The generated password is not written into the `.rdp` file or committed to GitHub. Windows Remote Desktop prompts for it when connecting.
+- The `.rdp` file contains the private Tailscale IP and username only.
+- Do not expose or publicly forward TCP port 3389. The Codespaces configuration disables automatic forwarding for that port.
+- The Codespace must be running, and the Windows device must be connected to the same Tailscale network.
+- If the Codespace is not authorized yet, the setup script runs `sudo tailscale up --accept-routes` and asks you to complete sign-in.
